@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+    <link rel="stylesheet" href="css/leaflet.css">
+    <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+    <link rel="stylesheet" href="css/fontawesome-all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <title>School Walkability — Bhubaneswar</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body, #map { width: 100%; height: 100%; font-family: 'Inter', Arial, sans-serif; }
+
+        /* HEADER */
+        #header {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 52px;
+            background: linear-gradient(90deg, #1a3a5c 0%, #1e5f8e 100%);
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            z-index: 2000;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+            gap: 12px;
+        }
+        #header .icon { font-size: 22px; }
+        #header .title { font-size: 15px; font-weight: 700; letter-spacing: 0.3px; }
+        #header .subtitle { font-size: 11px; opacity: 0.7; font-weight: 400; }
+        #header .badge {
+            margin-left: auto;
+            background: rgba(255,255,255,0.15);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 20px;
+            padding: 3px 12px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        #map { margin-top: 52px; height: calc(100% - 52px); }
+
+        /* HINT */
+        #hint-box {
+            position: fixed;
+            top: 64px; left: 50%;
+            transform: translateX(-50%);
+            background: rgba(26,58,92,0.88);
+            color: white;
+            padding: 7px 18px;
+            border-radius: 30px;
+            font-size: 12.5px;
+            font-weight: 500;
+            z-index: 1500;
+            pointer-events: none;
+            white-space: nowrap;
+            transition: opacity 0.4s;
+        }
+
+        /* INFO CARD */
+        #info-panel {
+            display: none;
+            position: fixed;
+            bottom: 28px; left: 50%;
+            transform: translateX(-50%);
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+            z-index: 1500;
+            width: 340px;
+            overflow: hidden;
+            animation: slideUp 0.25s ease;
+        }
+        @keyframes slideUp {
+            from { opacity:0; transform: translateX(-50%) translateY(16px); }
+            to   { opacity:1; transform: translateX(-50%) translateY(0); }
+        }
+        #panel-header {
+            background: linear-gradient(90deg,#1a3a5c,#1e5f8e);
+            color: white;
+            padding: 14px 18px 12px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+        }
+        #panel-school-name { font-size: 15px; font-weight: 700; flex: 1; line-height: 1.3; }
+        #panel-header .close-btn {
+            cursor: pointer; font-size: 22px; opacity: 0.7;
+            margin-left: 10px; line-height: 1; flex-shrink: 0;
+        }
+        #panel-header .close-btn:hover { opacity: 1; }
+
+        #panel-body { padding: 14px 18px 16px; }
+        .section-label {
+            font-size: 10px; font-weight: 600;
+            letter-spacing: 0.8px; color: #888;
+            text-transform: uppercase; margin-bottom: 10px;
+        }
+        .iso-row { display: flex; align-items: center; margin-bottom: 10px; gap: 12px; }
+        .iso-swatch {
+            width: 40px; height: 40px; border-radius: 10px;
+            flex-shrink: 0; display: flex; align-items: center;
+            justify-content: center; font-size: 14px; font-weight: 700; color: white;
+        }
+        .swatch-5  { background: linear-gradient(135deg,#3a8fa0,#5ec4d4); }
+        .swatch-10 { background: linear-gradient(135deg,#4a9e6e,#7dd4a0); }
+        .iso-label { font-size: 12px; color: #666; margin-bottom: 2px; }
+        .iso-pop   { font-size: 22px; font-weight: 700; color: #1a3a5c; line-height: 1; }
+        .iso-pop-sub { font-size: 11px; color: #999; margin-top: 2px; }
+        .divider { height: 1px; background: #f0f0f0; margin: 10px 0; }
+
+        /* LEGEND */
+        #legend {
+            position: fixed;
+            bottom: 28px; right: 16px;
+            background: white;
+            border-radius: 12px;
+            padding: 12px 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+            z-index: 1500;
+            font-size: 12px;
+        }
+        #legend .leg-title {
+            font-weight: 700; color: #1a3a5c; margin-bottom: 8px;
+            font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .leg-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+        .leg-swatch { width: 24px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+        .leg-dot {
+            width: 12px; height: 12px; border-radius: 50%;
+            background: #e66414; border: 2px solid white;
+            box-shadow: 0 0 0 1.5px #e66414; flex-shrink: 0;
+        }
+        .leg-row span { color: #444; }
+
+        /* TOOLTIP */
+        .school-tooltip {
+            background: #1a3a5c !important; color: white !important;
+            border: none !important; border-radius: 6px !important;
+            padding: 4px 10px !important; font-size: 12px !important;
+            font-weight: 500 !important; box-shadow: 0 2px 8px rgba(0,0,0,0.2) !important;
+        }
+
+        /* zoom below header */
+        .leaflet-top.leaflet-left { top: 64px !important; }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <span class="icon">🏫</span>
+    <div>
+        <div class="title">School Walkability Analysis — Bhubaneswar</div>
+        <div class="subtitle">5 & 10 Minute Walking Catchment · Ward Population Coverage</div>
+    </div>
+    <div class="badge">50 Schools · GIS Lab 2026</div>
+</div>
+
+<div id="hint-box">📍 Click on any school dot to reveal its walkability isochrones</div>
+
+<div id="map"></div>
+
+<div id="info-panel">
+    <div id="panel-header">
+        <div>
+            <div style="font-size:10px;opacity:0.7;margin-bottom:3px;text-transform:uppercase;letter-spacing:0.5px;">Selected School</div>
+            <div id="panel-school-name">School Name</div>
+        </div>
+        <span class="close-btn" onclick="closePanel()">×</span>
+    </div>
+    <div id="panel-body">
+        <div class="section-label">Population within walking distance</div>
+        <div class="iso-row">
+            <div class="iso-swatch swatch-5">5m</div>
+            <div>
+                <div class="iso-label">5-minute walk catchment</div>
+                <div class="iso-pop" id="panel-pop5">—</div>
+                <div class="iso-pop-sub">estimated residents</div>
+            </div>
+        </div>
+        <div class="divider"></div>
+        <div class="iso-row">
+            <div class="iso-swatch swatch-10">10m</div>
+            <div>
+                <div class="iso-label">10-minute walk catchment</div>
+                <div class="iso-pop" id="panel-pop10">—</div>
+                <div class="iso-pop-sub">estimated residents</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="legend">
+    <div class="leg-title">Legend</div>
+    <div class="leg-row"><div class="leg-dot"></div><span>School location</span></div>
+    <div class="leg-row">
+        <div class="leg-swatch" style="background:rgba(94,167,177,0.75);border:1.5px solid #3a8fa0;"></div>
+        <span>5-min walk zone</span>
+    </div>
+    <div class="leg-row">
+        <div class="leg-swatch" style="background:rgba(145,203,168,0.65);border:1.5px solid #4a9e6e;"></div>
+        <span>10-min walk zone</span>
+    </div>
+    <div class="leg-row">
+        <div class="leg-swatch" style="background:transparent;border:1.5px solid #555;"></div>
+        <span>Ward boundary</span>
+    </div>
+</div>
+
+<script src="js/qgis2web_expressions.js"></script>
+<script src="js/leaflet.js"></script>
+<script src="js/L.Control.Layers.Tree.min.js"></script>
+<script src="js/leaflet.rotatedMarker.js"></script>
+<script src="js/leaflet.pattern.js"></script>
+<script src="js/leaflet-hash.js"></script>
+<script src="js/Autolinker.min.js"></script>
+<script src="js/rbush.min.js"></script>
+<script src="js/labelgun.min.js"></script>
+<script src="js/labels.js"></script>
+<script src="js/proj4.js"></script>
+<script src="js/proj4leaflet.js"></script>
+<script src="data/Ward_1.js"></script>
+<script src="data/Isochrones_Layer_20260503_180137_2.js"></script>
+<script src="data/schools_wgs84_3.js"></script>
+<script>
+
+// ── MAP — standard Web Mercator so OSM tiles work ──
+var map = L.map('map', {
+    zoomControl: false,
+    maxZoom: 19,
+    minZoom: 10
+}).fitBounds([
+    [20.206080109457858, 85.64831038038564],
+    [20.37129593211673,  85.98737321824915]
+]);
+
+new L.Hash(map);
+L.control.zoom({ position: 'topleft' }).addTo(map);
+
+// BASEMAP
+var osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+// WARD
+var layer_Ward = L.geoJson(json_Ward_1, {
+    interactive: false,
+    style: function() {
+        return {
+            color: '#2c3e50', weight: 1.2,
+            fillOpacity: 0, dashArray: '4,3'
+        };
+    }
+}).addTo(map);
+
+// ISOCHRONES — all hidden initially
+var isoHidden = {
+    opacity: 0, weight: 0,
+    fill: true, fillOpacity: 0,
+    fillColor: 'transparent', color: 'transparent'
+};
+
+var layer_Iso = L.geoJson(json_Isochrones_Layer_20260503_180137_2, {
+    interactive: true,
+    style: function() { return isoHidden; }
+}).addTo(map);
+
+// SCHOOLS
+var schoolStyle = {
+    radius: 7, fillColor: '#e66414',
+    color: 'white', weight: 2,
+    fillOpacity: 1, opacity: 1
+};
+
+var selectedSchool = null;
+
+function showIsochrones(name) {
+    selectedSchool = name;
+    var pop5 = null, pop10 = null;
+
+    layer_Iso.eachLayer(function(l) {
+        var p = l.feature.properties;
+        if (p['school_name'] === name) {
+            if (p['AA_MINS'] == 5) {
+                l.setStyle({
+                    opacity: 1, color: '#2a7f8f', weight: 1.5,
+                    fill: true, fillOpacity: 0.5, fillColor: '#5ea7b1'
+                });
+                pop5 = p['TOTAL_POP'];
+            } else {
+                l.setStyle({
+                    opacity: 1, color: '#3a8e5e', weight: 1.5,
+                    fill: true, fillOpacity: 0.35, fillColor: '#91cba8'
+                });
+                pop10 = p['TOTAL_POP'];
+            }
+        } else {
+            l.setStyle(isoHidden);
+        }
+    });
+
+    document.getElementById('panel-school-name').textContent = name;
+    document.getElementById('panel-pop5').textContent  = pop5  !== null ? Number(pop5).toLocaleString()  : '—';
+    document.getElementById('panel-pop10').textContent = pop10 !== null ? Number(pop10).toLocaleString() : '—';
+    document.getElementById('info-panel').style.display = 'block';
+    document.getElementById('hint-box').style.opacity = '0';
+}
+
+function closePanel() {
+    document.getElementById('info-panel').style.display = 'none';
+    document.getElementById('hint-box').style.opacity = '1';
+    layer_Iso.eachLayer(function(l) { l.setStyle(isoHidden); });
+    selectedSchool = null;
+}
+
+var layer_Schools = L.geoJson(json_schools_wgs84_3, {
+    interactive: true,
+    pointToLayer: function(f, ll) {
+        return L.circleMarker(ll, schoolStyle);
+    },
+    onEachFeature: function(feature, layer) {
+        var name = feature.properties['school_name'];
+        layer.on('click', function(e) {
+            showIsochrones(name);
+            L.DomEvent.stopPropagation(e);
+        });
+        layer.on('mouseover', function() {
+            layer.setStyle({ fillColor: '#f5a623', radius: 9 });
+            layer.bindTooltip(name, {
+                permanent: false, direction: 'top',
+                className: 'school-tooltip', offset: [0, -8]
+            }).openTooltip();
+        });
+        layer.on('mouseout', function() {
+            layer.setStyle(schoolStyle);
+            layer.closeTooltip();
+        });
+    }
+}).addTo(map);
+
+map.on('click', closePanel);
+
+// Layer toggle
+L.control.layers(
+    { 'OpenStreetMap': osmLayer },
+    { '🏫 Schools': layer_Schools, '🟦 Isochrones': layer_Iso, '🗺️ Wards': layer_Ward },
+    { position: 'topright', collapsed: true }
+).addTo(map);
+
+</script>
+</body>
+</html>
